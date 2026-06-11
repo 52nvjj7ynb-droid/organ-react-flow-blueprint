@@ -1,7 +1,6 @@
 {
   "state": {
-    "op": "recommended_state",
-    "data": {
+    "blueprint": {
       "primary_users": [{"role": "Shift Planner"}, {"role": "Yard Operative"}],
       "modules": [
         {

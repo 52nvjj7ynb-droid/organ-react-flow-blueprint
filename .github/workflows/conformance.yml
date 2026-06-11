@@ -1,8 +1,9 @@
 name: conformance
 
-# Shadow-run the organ on its committed samples and report each verdict +
-# self_metric to the job summary — report only, no action. Then run the
-# unit tests.
+# 1. Verify the ports.json contract against the organ (check_ports.py).
+# 2. Shadow-run the organ on its committed samples, reporting each envelope
+#    to the job summary — report only, no action.
+# 3. Run the unit tests.
 
 on:
   push:
@@ -12,11 +13,16 @@ on:
 jobs:
   conform:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
+      - name: Verify ports contract
+        run: python3 check_ports.py
       - name: Shadow-run organ on samples
         run: |
           set -euo pipefail
@@ -24,7 +30,7 @@ jobs:
           if [ -d "samples" ]; then
             for s in samples/*.json; do
               echo "## $(basename "$s")" >> "$GITHUB_STEP_SUMMARY"
-              out="$(ORGAN_INPUT="$s" python3 organ.py)"
+              out="$(python3 organ.py < "$s")"
               printf '```json\n%s\n```\n' "$out" >> "$GITHUB_STEP_SUMMARY"
             done
           else

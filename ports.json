@@ -1,0 +1,19 @@
+{
+  "organ": "organ-react-flow-blueprint",
+  "summary": "Transform a Blueprint (recommended system shape) into a BlueprintGraph (React Flow nodes + edges) for the interactive blueprint UI.",
+  "inputs": [
+    {
+      "name": "blueprint",
+      "type": "Blueprint",
+      "required": true,
+      "description": "Recommended system shape: primary_users, modules (name/themes/data_sources/integrations), and top-level integrations. Produced upstream by organ-system-blueprint."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "graph",
+      "type": "BlueprintGraph",
+      "description": "React Flow-compatible {nodes, edges}. Emitted on every path (empty graph on malformed/empty input)."
+    }
+  ]
+}

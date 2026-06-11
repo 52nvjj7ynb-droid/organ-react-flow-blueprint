@@ -1,4 +1,12 @@
-"""Tests for the react-flow-blueprint organ + its ports-conformance check."""
+"""Tests for organ-react-flow-blueprint (STAGE 1 born-clean).
+
+The organ ports ``transform_recommended_state`` from discovery-engine's
+``app/services/react_flow_blueprint.py`` as a pure Blueprint -> BlueprintGraph
+decider. Tests cover the faithful transform, fail-safe paths, purity, and the
+ports contract.
+"""
+from __future__ import annotations
+
 import json
 import os
 import subprocess
@@ -8,200 +16,208 @@ import organ
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-RECOMMENDED = {
-    "op": "recommended_state",
-    "data": {
-        "primary_users": [{"role": "Shift Planner"}, {"role": "Yard Operative"}],
-        "modules": [
-            {
-                "name": "Berth Scheduler",
-                "themes": ["process"],
-                "data_sources": ["Tide tables", "Vessel manifest"],
-                "integrations": ["Port Authority API"],
-            },
-            {
-                "name": "Cargo Tracker",
-                "themes": ["data_location"],
-                "data_sources": ["Vessel manifest"],
-                "integrations": ["Customs EDI"],
-            },
-        ],
-        "integrations": [{"name": "Port Authority API"}],
-    },
-}
-
-CURRENT = {
-    "op": "current_state",
-    "data": {
-        "primary_users": [{"role": "Shift Planner"}],
-        "modules": [
-            {
-                "name": "Berth Scheduler",
-                "themes": ["pain_point"],
-                "data_sources": ["Whiteboard", "Spreadsheet"],
-                "integrations": ["Email"],
-            }
-        ],
-        "integrations": [{"name": "Email"}],
-    },
-}
-
-SEQUENCE = {
-    "op": "sequence_diagram",
-    "interviewee_label": "Shift Planner (Operations)",
-    "system_label": "Operations",
-    "questions": [
-        {"sequence": 1, "theme": "process", "text": "How do you plan?",
-         "answer": {"text": "I check the tide tables.", "skipped": False}},
-        {"sequence": 2, "theme": "pain_point", "text": "Where does it break?",
-         "answer": None},
-        {"sequence": 3, "theme": "time_spent", "text": "How long?",
-         "answer": {"text": "", "skipped": True}},
+BLUEPRINT = {
+    "primary_users": [{"role": "Shift Planner"}, {"role": "Yard Operative"}],
+    "modules": [
+        {
+            "name": "Berth Scheduler",
+            "themes": ["process"],
+            "data_sources": ["Tide tables", "Vessel manifest"],
+            "integrations": ["Port Authority API"],
+        },
+        {
+            "name": "Cargo Tracker",
+            "themes": ["data_location"],
+            "data_sources": ["Vessel manifest"],
+            "integrations": ["Customs EDI"],
+        },
     ],
+    "integrations": [{"name": "Port Authority API"}],
 }
 
 
-# --- envelope shape ---------------------------------------------------
-
-def _assert_envelope(result):
-    assert set(result) == {"output", "rationale", "self_metric"}
-    assert isinstance(result["output"], dict)
-    assert isinstance(result["rationale"], str) and result["rationale"]
-    sm = result["self_metric"]
-    assert 0.0 <= sm["confidence"] <= 1.0
-    assert isinstance(sm["decision_path"], str)
+def _graph(result):
+    assert "output" in result
+    assert set(result["output"].keys()) == {"graph"}
+    return result["output"]["graph"]
 
 
-def test_envelope_on_every_path():
-    for state in (None, {}, {"op": "nope"}, RECOMMENDED, CURRENT, SEQUENCE,
-                  {"op": "sequence_diagram", "questions": []}):
-        _assert_envelope(organ.decide(state))
+# ---------------------------------------------------------------------------
+# Envelope + port shape
+# ---------------------------------------------------------------------------
+def test_envelope_shape():
+    result = organ.decide({"blueprint": BLUEPRINT})
+    assert set(result.keys()) == {"output", "rationale", "self_metric"}
+    assert set(result["self_metric"].keys()) == {"confidence", "decision_path"}
 
 
-# --- recommended_state op ---------------------------------------------
-
-def test_recommended_state_outputs_nodes_and_edges():
-    out = organ.decide(RECOMMENDED)["output"]
-    assert set(out) == {"nodes", "edges"}
-    assert isinstance(out["nodes"], list) and isinstance(out["edges"], list)
-    # 2 users + 2 modules + 2 data sources (Vessel manifest dedup'd) +
-    # 2 integrations = 8 nodes
-    ids = {n["id"] for n in out["nodes"]}
-    assert {"U0", "U1", "M0", "M1"} <= ids
-    # module/integration edges present
-    assert any(e["source"] == "M0" for e in out["edges"])
+def test_graph_has_nodes_and_edges():
+    graph = _graph(organ.decide({"blueprint": BLUEPRINT}))
+    assert set(graph.keys()) == {"nodes", "edges"}
+    assert isinstance(graph["nodes"], list)
+    assert isinstance(graph["edges"], list)
 
 
-def test_recommended_state_dedups_shared_data_source():
-    out = organ.decide(RECOMMENDED)["output"]
-    data_labels = [n["data"]["label"] for n in out["nodes"]
-                   if n["data"].get("type") == "data_source"]
-    # "Vessel manifest" appears in two modules but is a single node
-    assert data_labels.count("📄 Vessel manifest") == 1
+# ---------------------------------------------------------------------------
+# Faithful transform behaviour
+# ---------------------------------------------------------------------------
+def test_users_become_user_nodes():
+    graph = _graph(organ.decide({"blueprint": BLUEPRINT}))
+    users = [n for n in graph["nodes"] if n["data"]["type"] == "user"]
+    assert len(users) == 2
+    assert users[0]["id"] == "U0"
+    assert "Shift Planner" in users[0]["data"]["label"]
 
 
-def test_recommended_state_theme_color_applied():
-    out = organ.decide(RECOMMENDED)["output"]
-    m0 = next(n for n in out["nodes"] if n["id"] == "M0")
-    assert m0["data"]["theme"] == "process"
-    assert "#1e40af" in m0["style"]["border"]
+def test_modules_become_module_nodes_with_dominant_theme():
+    graph = _graph(organ.decide({"blueprint": BLUEPRINT}))
+    modules = [n for n in graph["nodes"] if n["data"]["type"] == "module"]
+    assert len(modules) == 2
+    assert modules[0]["data"]["label"] == "Berth Scheduler"
+    assert modules[0]["data"]["theme"] == "process"
+    assert modules[1]["data"]["theme"] == "data_location"
 
 
-# --- current_state op -------------------------------------------------
-
-def test_current_state_has_no_module_nodes():
-    out = organ.decide(CURRENT)["output"]
-    assert set(out) == {"nodes", "edges"}
-    assert all(not n["id"].startswith("M") for n in out["nodes"])
-    # user connects directly to data sources + integration
-    assert any(e["source"] == "U0" for e in out["edges"])
-
-
-def test_current_state_data_source_theme_color():
-    out = organ.decide(CURRENT)["output"]
-    ds = [n for n in out["nodes"] if n["data"].get("type") == "data_source"]
-    # pain_point theme -> red palette border
-    assert all("#991b1b" in n["style"]["border"] for n in ds)
+def test_data_sources_deduplicated():
+    # "Vessel manifest" appears in both modules -> one data-source node.
+    graph = _graph(organ.decide({"blueprint": BLUEPRINT}))
+    ds = [n for n in graph["nodes"] if n["data"]["type"] == "data_source"]
+    labels = sorted(n["data"]["label"] for n in ds)
+    # Tide tables + Vessel manifest, deduped.
+    assert len(ds) == 2
+    assert any("Vessel manifest" in lbl for lbl in labels)
 
 
-# --- sequence_diagram op ----------------------------------------------
-
-def test_sequence_diagram_participants_and_arrows():
-    out = organ.decide(SEQUENCE)["output"]
-    assert set(out) == {"nodes", "edges"}
-    ids = {n["id"] for n in out["nodes"]}
-    assert {"I", "S"} <= ids
-    # 3 questions -> 3 question arrows + 3 answer arrows
-    assert len([e for e in out["edges"] if e["source"] == "S"]) == 3
-    assert len([e for e in out["edges"] if e["source"] == "I"]) == 3
+def test_integrations_collected_from_top_and_modules():
+    graph = _graph(organ.decide({"blueprint": BLUEPRINT}))
+    integ = [n for n in graph["nodes"] if n["data"]["type"] == "integration"]
+    labels = sorted(n["data"]["label"] for n in integ)
+    # Port Authority API (top + module, deduped) + Customs EDI.
+    assert len(integ) == 2
+    assert any("Customs EDI" in lbl for lbl in labels)
 
 
-def test_sequence_diagram_answer_states():
-    out = organ.decide(SEQUENCE)["output"]
-    answer_labels = [e["label"] for e in out["edges"] if e["source"] == "I"]
-    assert "(no answer yet)" in answer_labels   # answer is None
-    assert "(skipped)" in answer_labels          # skipped=True
+def test_user_to_module_edges_exist():
+    graph = _graph(organ.decide({"blueprint": BLUEPRINT}))
+    um = [e for e in graph["edges"] if e["id"].startswith("U") and "-M" in e["id"]]
+    # 2 users x 2 modules = 4 user->module edges.
+    assert len(um) == 4
 
 
-def test_sequence_diagram_sorts_by_sequence():
-    shuffled = {
-        "op": "sequence_diagram",
-        "interviewee_label": "X",
-        "questions": [
-            {"sequence": 2, "text": "second", "answer": None},
-            {"sequence": 1, "text": "first", "answer": None},
-        ],
+def test_module_to_integration_edge():
+    graph = _graph(organ.decide({"blueprint": BLUEPRINT}))
+    mi = [
+        e
+        for e in graph["edges"]
+        if e["source"].startswith("M") and e["target"].startswith("I")
+    ]
+    assert mi  # at least one module->integration edge
+
+
+def test_unknown_theme_falls_back_to_process_palette():
+    bp = {
+        "primary_users": [],
+        "modules": [{"name": "X", "themes": ["bogus"]}],
+        "integrations": [],
     }
-    out = organ.decide(shuffled)["output"]
-    q_labels = [e["label"] for e in out["edges"] if e["source"] == "S"]
-    assert q_labels == ["first", "second"]
+    graph = _graph(organ.decide({"blueprint": bp}))
+    mod = [n for n in graph["nodes"] if n["data"]["type"] == "module"][0]
+    # process palette background
+    assert mod["style"]["background"] == "#dbeafe"
 
 
-def test_sequence_diagram_empty_placeholder():
-    out = organ.decide({"op": "sequence_diagram", "questions": []})["output"]
-    assert out["edges"] == []
-    assert out["nodes"][0]["id"] == "placeholder"
+# ---------------------------------------------------------------------------
+# Fail-safe paths — every path still emits the graph port
+# ---------------------------------------------------------------------------
+def test_empty_state_emits_empty_graph():
+    graph = _graph(organ.decide({}))
+    assert graph == {"nodes": [], "edges": []}
 
 
-def test_sequence_diagram_default_system_label():
-    out = organ.decide({"op": "sequence_diagram", "interviewee_label": "X",
-                        "questions": [{"sequence": 1, "text": "q", "answer": None}]})["output"]
-    s_node = next(n for n in out["nodes"] if n["id"] == "S")
-    assert s_node["data"]["label"] == "Operations"
+def test_no_blueprint_emits_empty_graph():
+    graph = _graph(organ.decide({"foo": "bar"}))
+    assert graph == {"nodes": [], "edges": []}
 
 
-def test_sequence_diagram_missing_interviewee_label():
-    out = organ.decide({"op": "sequence_diagram",
-                        "questions": [{"sequence": 1, "text": "q", "answer": None}]})["output"]
-    i_node = next(n for n in out["nodes"] if n["id"] == "I")
-    assert i_node["data"]["label"] == "Interviewee"
+def test_blueprint_wrong_type_emits_empty_graph():
+    for bad in (None, "x", 5, []):
+        graph = _graph(organ.decide({"blueprint": bad}))
+        assert graph == {"nodes": [], "edges": []}
 
 
-def test_sequence_diagram_long_text_truncated():
-    long_q = "x" * 200
-    out = organ.decide({"op": "sequence_diagram", "interviewee_label": "X",
-                        "questions": [{"sequence": 1, "text": long_q, "answer": None}]})["output"]
-    q_edge = next(e for e in out["edges"] if e["source"] == "S")
-    assert q_edge["label"].endswith("...") and len(q_edge["label"]) == 70
-
-
-# --- fail-safe --------------------------------------------------------
-
-def test_unknown_op_makes_no_diagram():
-    r = organ.decide({"op": "bogus"})
-    assert r["output"] == {}
-    assert r["self_metric"]["confidence"] < 0.5
-
-
-def test_empty_state_is_safe():
-    r = organ.decide({})
-    assert r["output"] == {}
-    assert r["self_metric"]["decision_path"] == "empty_state"
+def test_malformed_members_do_not_crash():
+    bp = {
+        "primary_users": ["not-a-dict", {"role": "Ok"}],
+        "modules": ["x", {"name": "M"}],
+        "integrations": ["y"],
+    }
+    graph = _graph(organ.decide({"blueprint": bp}))
+    assert isinstance(graph["nodes"], list)
 
 
 def test_none_state_is_safe():
-    assert organ.decide(None)["output"] == {}
+    graph = _graph(organ.decide(None))
+    assert graph == {"nodes": [], "edges": []}
 
 
+# ---------------------------------------------------------------------------
+# Purity / determinism
+# ---------------------------------------------------------------------------
 def test_deterministic():
-    assert organ.decide(RECOMMENDED) == organ.decide(RECOMMENDED)
+    a = organ.decide({"blueprint": BLUEPRINT})
+    b = organ.decide({"blueprint": BLUEPRINT})
+    assert a == b
+
+
+def test_input_not_mutated():
+    import copy
+
+    snapshot = copy.deepcopy(BLUEPRINT)
+    organ.decide({"blueprint": BLUEPRINT})
+    assert BLUEPRINT == snapshot
+
+
+def test_context_ignored():
+    a = organ.decide({"blueprint": BLUEPRINT})
+    b = organ.decide({"blueprint": BLUEPRINT}, {"anything": 1})
+    assert a == b
+
+
+# ---------------------------------------------------------------------------
+# Samples load + transform
+# ---------------------------------------------------------------------------
+def test_samples_round_trip():
+    import glob
+
+    for path in glob.glob(os.path.join(HERE, "samples", "*.json")):
+        with open(path, encoding="utf-8") as fh:
+            payload = json.load(fh)
+        graph = _graph(organ.decide(payload.get("state") or {}))
+        assert set(graph.keys()) == {"nodes", "edges"}
+
+
+# ---------------------------------------------------------------------------
+# Ports contract (subprocess so a failure surfaces as a test failure too)
+# ---------------------------------------------------------------------------
+def test_check_ports_passes():
+    proc = subprocess.run(
+        [sys.executable, os.path.join(HERE, "check_ports.py")],
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, f"check_ports failed:\n{proc.stdout}\n{proc.stderr}"
+
+
+# ---------------------------------------------------------------------------
+# CLI
+# ---------------------------------------------------------------------------
+def test_cli_stdin_stdout():
+    proc = subprocess.run(
+        [sys.executable, os.path.join(HERE, "organ.py")],
+        input=json.dumps({"state": {"blueprint": BLUEPRINT}}),
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0
+    out = json.loads(proc.stdout)
+    assert "graph" in out["output"]

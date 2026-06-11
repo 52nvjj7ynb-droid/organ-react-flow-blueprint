@@ -1,0 +1,25 @@
+{
+  "_note": "VENDORED. The canonical vocabulary at https://raw.githubusercontent.com/Data-Flow-Advisory/orchestrator/feat/drift-gate/types.json is 404 at port time (2026-06-11). This file vendors the minimal types this organ needs and PROPOSES two new types (Blueprint, BlueprintGraph) for promotion into the canonical vocabulary. When the orchestrator vocabulary becomes reachable, reconcile: keep the canonical definitions and drop the vendored duplicates.",
+  "version": "vendored-2026-06-11",
+  "types": {
+    "Blueprint": {
+      "proposed": true,
+      "kind": "object",
+      "description": "The recommended system shape produced by organ-system-blueprint: the people, modules, data sources and integrations that make up the advised software system.",
+      "shape": {
+        "primary_users": "array<object{ role: string }>",
+        "modules": "array<object{ name: string, themes: array<string>, data_sources: array<string>, integrations: array<string> }>",
+        "integrations": "array<object{ name: string }>"
+      }
+    },
+    "BlueprintGraph": {
+      "proposed": true,
+      "kind": "object",
+      "description": "A React Flow-compatible graph of a blueprint: positioned nodes (users, modules, data sources, integrations) and the edges connecting them. Renders directly in the interactive blueprint UI.",
+      "shape": {
+        "nodes": "array<object{ id: string, type: string, position: object{ x: number, y: number }, data: object, style: object }>",
+        "edges": "array<object{ id: string, source: string, target: string, type: string, animated: boolean }>"
+      }
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "state": {
+    "blueprint": {
+      "primary_users": [{"role": "Operator"}],
+      "modules": [],
+      "integrations": []
+    }
+  }
+}

@@ -1,43 +1,68 @@
 # organ-react-flow-blueprint
 
-A pure decider organ that transforms discovery-engine blueprint data into
-[React Flow](https://reactflow.dev/) node / edge structures for the
-interactive blueprint UI. Extracted from
-`app/services/react_flow_blueprint.py`.
+**STAGE 1 / discovery system (born-clean).**
 
-It is multi-op — `decide(state, context)` dispatches on `state.op`:
+A pure decider that turns a **Blueprint** — the recommended system shape
+produced upstream by `organ-system-blueprint` — into a **BlueprintGraph**: the
+React Flow-compatible `{nodes, edges}` structure the interactive blueprint UI
+renders directly.
 
-- `recommended_state` — users + modules + data-sources + integrations flowchart
-- `current_state` — users connect directly to data/integrations (no module layer)
-- `sequence_diagram` — two-participant Q/A sequence diagram
+This organ re-absorbs the proven transform logic from discovery-engine's
+`app/services/react_flow_blueprint.py` (`transform_recommended_state` + its
+`_auto_layout_flowchart` helper) and leaves the monolith wiring behind — no
+DB, no Claude, no ORM, no template serialisation. Those are the spine's job.
 
-See [CONTRACT.md](CONTRACT.md) for the full port contract and the spine
-boundary.
+## Port (connection standard)
 
-## Run
+| direction | name | type |
+|-----------|------|------|
+| input | `blueprint` | `Blueprint` |
+| output | `graph` | `BlueprintGraph` |
 
-```bash
-echo '{"state": {"op": "recommended_state", "data": {"primary_users": [], "modules": [], "integrations": []}}}' | python3 organ.py
-# or
-ORGAN_INPUT=samples/sequence_diagram.json python3 organ.py
+`Blueprint` and `BlueprintGraph` are **proposed** types (see `types.json`) —
+the canonical orchestrator vocabulary was unreachable at port time, so they
+are vendored here for promotion.
+
+## decide()
+
+```python
+from organ import decide
+
+result = decide({"blueprint": {...}})
+graph = result["output"]["graph"]   # {"nodes": [...], "edges": [...]}
 ```
 
-## Connection standard
+`decide(state, context=None)` is **pure**: deterministic, stdlib-only, no IO.
+Every path emits a `graph` port — an empty graph `{"nodes": [], "edges": []}`
+on malformed / empty input — so it never produces a confident-wrong diagram.
 
-`ports.json` declares the organ's typed inputs/outputs per the orchestrator
-connection standard; `types.json` is the type vocabulary. `check_ports.py`
-asserts ports parse, every type is known, `decide()` reads every declared
-input, and the union of produced outputs equals the declared output set. CI
-runs it in [`.github/workflows/conformance.yml`](.github/workflows/conformance.yml).
+The interesting work — fetching the blueprint dict, loading questions off the
+ORM, serialising into a template — is the spine's responsibility. The organ
+is *handed* the blueprint in `state`.
 
-> **Vendored `types.json`.** The canonical vocabulary lives at
-> `Data-Flow-Advisory/orchestrator@feat/drift-gate/types.json`, which returned
-> 404 at build time (2026-06-11). `types.json` here vendors the JSON-primitive
-> subset the ports use; reconcile against the canonical file when reachable.
+## Layout
 
-## Test
+The recommended-state flowchart lays out:
+
+- **users** across the top (`y=0`),
+- **modules** in the middle (`y=200`), coloured by their dominant theme,
+- **data sources** down the left (`x=0`),
+- **integrations** down the right (`x=800`),
+
+with edges user→module, module→data-source and module→integration.
+
+## CLI
 
 ```bash
-python3 check_ports.py
-python3 -m pytest -v
+echo '{"state": {"blueprint": {...}}}' | python3 organ.py
 ```
+
+## Conformance
+
+```bash
+python3 check_ports.py      # ports.json contract vs the organ
+python3 -m pytest -v        # behaviour + purity + ports
+```
+
+The `conformance` GitHub Action runs both on every push / PR across Python
+3.11–3.13.
