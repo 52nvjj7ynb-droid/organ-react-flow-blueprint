@@ -205,3 +205,46 @@ def test_none_state_is_safe():
 
 def test_deterministic():
     assert organ.decide(RECOMMENDED) == organ.decide(RECOMMENDED)
+
+
+# --- ports conformance -------------------------------------------------
+
+def test_check_ports_passes():
+    proc = subprocess.run(
+        [sys.executable, os.path.join(HERE, "check_ports.py")],
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, proc.stderr
+
+
+def test_ports_json_inputs_are_all_read():
+    with open(os.path.join(HERE, "ports.json")) as f:
+        ports = json.load(f)
+    with open(os.path.join(HERE, "organ.py")) as f:
+        src = f.read()
+    for spec in ports["inputs"]:
+        assert f'state.get("{spec["name"]}"' in src, spec["name"]
+
+
+def test_ports_outputs_match_observed_union():
+    with open(os.path.join(HERE, "ports.json")) as f:
+        ports = json.load(f)
+    declared = {s["name"] for s in ports["outputs"]}
+    observed = set()
+    for state in (RECOMMENDED, CURRENT, SEQUENCE):
+        observed |= set(organ.decide(state)["output"].keys())
+    assert observed == declared
+
+
+def test_cli_roundtrip():
+    payload = json.dumps({"state": RECOMMENDED})
+    proc = subprocess.run(
+        [sys.executable, os.path.join(HERE, "organ.py")],
+        input=payload,
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, proc.stderr
+    out = json.loads(proc.stdout)
+    assert "nodes" in out["output"] and "edges" in out["output"]

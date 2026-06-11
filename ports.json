@@ -1,0 +1,13 @@
+{
+  "inputs": [
+    {"name": "op", "type": "string", "required": true},
+    {"name": "data", "type": "object", "required": false},
+    {"name": "interviewee_label", "type": "string", "required": false},
+    {"name": "system_label", "type": "string", "required": false},
+    {"name": "questions", "type": "array", "required": false}
+  ],
+  "outputs": [
+    {"name": "nodes", "type": "array"},
+    {"name": "edges", "type": "array"}
+  ]
+}
