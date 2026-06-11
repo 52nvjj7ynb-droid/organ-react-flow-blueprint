@@ -1,0 +1,27 @@
+{
+  "state": {
+    "op": "sequence_diagram",
+    "interviewee_label": "Shift Planner (Operations)",
+    "system_label": "Operations",
+    "questions": [
+      {
+        "sequence": 1,
+        "theme": "process",
+        "text": "Walk me through how you plan the next shift's berth allocations.",
+        "answer": {"text": "I check the tide tables and the vessel manifest, then update the whiteboard.", "skipped": false}
+      },
+      {
+        "sequence": 2,
+        "theme": "pain_point",
+        "text": "Where does that process most often break down?",
+        "answer": null
+      },
+      {
+        "sequence": 3,
+        "theme": "time_spent",
+        "text": "How long does a full re-plan take you?",
+        "answer": {"text": "", "skipped": true}
+      }
+    ]
+  }
+}

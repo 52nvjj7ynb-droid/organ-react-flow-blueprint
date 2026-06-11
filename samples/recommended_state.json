@@ -1,0 +1,23 @@
+{
+  "state": {
+    "op": "recommended_state",
+    "data": {
+      "primary_users": [{"role": "Shift Planner"}, {"role": "Yard Operative"}],
+      "modules": [
+        {
+          "name": "Berth Scheduler",
+          "themes": ["process"],
+          "data_sources": ["Tide tables", "Vessel manifest"],
+          "integrations": ["Port Authority API"]
+        },
+        {
+          "name": "Cargo Tracker",
+          "themes": ["data_location"],
+          "data_sources": ["Vessel manifest"],
+          "integrations": ["Customs EDI"]
+        }
+      ],
+      "integrations": [{"name": "Port Authority API"}]
+    }
+  }
+}

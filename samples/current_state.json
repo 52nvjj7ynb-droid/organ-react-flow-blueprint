@@ -1,0 +1,17 @@
+{
+  "state": {
+    "op": "current_state",
+    "data": {
+      "primary_users": [{"role": "Shift Planner"}],
+      "modules": [
+        {
+          "name": "Berth Scheduler",
+          "themes": ["pain_point"],
+          "data_sources": ["Whiteboard", "Spreadsheet"],
+          "integrations": ["Email"]
+        }
+      ],
+      "integrations": [{"name": "Email"}]
+    }
+  }
+}
